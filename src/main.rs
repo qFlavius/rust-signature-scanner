@@ -1,9 +1,13 @@
 use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
 
 struct Args {
     target: String,
     threads: u32,
 }
+
+const DEBUG_ME: bool = false;
 
 fn parse_args() -> Result<Args, String> {
     let argv: Vec<String> = env::args().collect();
@@ -61,6 +65,63 @@ fn parse_args() -> Result<Args, String> {
     Ok(Args { target, threads })
 }
 
+#[derive(Debug)]
+struct Signatures {
+    name: String,
+    sigs: Vec<String>,
+    ignore_case: String,
+}
+
+fn load_signatures() -> Vec<Signatures> {
+    let signatures = vec![Signatures {
+        name: String::from("Trojan.BlaBlaBla"),
+        sigs: vec![
+            String::from("abc"),
+            String::from("ip@127.0.0.1"),
+            String::from("test"),
+        ],
+        ignore_case: String::from("test"),
+    }];
+    signatures
+}
+
+fn collect_files(dir: &Path, files: &mut Vec<PathBuf>) {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(_) => return,
+    };
+
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(_) => continue,
+        };
+        let file_type = match entry.file_type() {
+            Ok(file_type) => file_type,
+            Err(_) => continue,
+        };
+        let path = entry.path();
+
+        if file_type.is_file() {
+            files.push(path);
+        } else if file_type.is_dir() {
+            collect_files(&path, files);
+        }
+    }
+}
+
+fn find_files(target: &str) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = Vec::new();
+    let path = Path::new(target);
+
+    if path.is_file() {
+        files.push(path.to_path_buf());
+    } else if path.is_dir() {
+        collect_files(path, &mut files);
+    }
+    files
+}
+
 fn main() {
     let args = match parse_args() {
         Ok(args) => args,
@@ -72,4 +133,17 @@ fn main() {
     };
 
     println!("Args: target={} threads={}", args.target, args.threads);
+
+    let sigs = load_signatures();
+    println!("Sigs: {:?}", sigs);
+
+    let files = find_files(&args.target);
+
+    println!("Found {} files", files.len());
+
+    if DEBUG_ME {
+        for file in files {
+            println!("  - {}", file.display());
+        }
+    }
 }
