@@ -1,6 +1,15 @@
+mod find;
+mod signature;
+
+use find::find_files;
+use signature::Signature;
+
 use std::env;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+
+use std::fs::File;
+use std::io::Read;
 
 struct Args {
     target: String,
@@ -65,61 +74,90 @@ fn parse_args() -> Result<Args, String> {
     Ok(Args { target, threads })
 }
 
-#[derive(Debug)]
-struct Signatures {
-    name: String,
-    sigs: Vec<String>,
-    ignore_case: bool,
+fn read_u32(file: &mut File) -> Result<u32, String> {
+    let mut bytes = [0u8; 4];
+    match file.read_exact(&mut bytes) {
+        Ok(()) => {}
+        Err(error) => return Err(error.to_string()),
+    }
+
+    let count = u32::from_le_bytes(bytes);
+
+    Ok(count)
 }
 
-fn load_signatures() -> Vec<Signatures> {
-    let signatures = vec![Signatures {
-        name: String::from("Trojan.BlaBlaBla"),
-        sigs: vec![
-            String::from("abc"),
-            String::from("ip@127.0.0.1"),
-            String::from("test"),
-        ],
-        ignore_case: true,
-    }];
-    signatures
+fn read_bool(file: &mut File) -> Result<bool, String> {
+    let mut bytes = [0u8; 1];
+    match file.read_exact(&mut bytes) {
+        Ok(()) => {}
+        Err(error) => return Err(error.to_string()),
+    }
+
+    let value: bool = bytes[0] != 0;
+
+    Ok(value)
 }
 
-fn collect_files(dir: &Path, files: &mut Vec<PathBuf>) {
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(_) => return,
+fn read_string(file: &mut File) -> Result<String, String> {
+    let lenght = read_u32(file)?;
+    let lenght = match usize::try_from(lenght) {
+        Ok(lenght) => lenght,
+        Err(error) => return Err(error.to_string()),
+    };
+    let mut bytes = vec![0u8; lenght];
+    match file.read_exact(&mut bytes) {
+        Ok(()) => {}
+        Err(error) => return Err(error.to_string()),
+    }
+
+    let text = match String::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(error) => return Err(error.to_string()),
+    };
+    Ok(text)
+}
+
+fn find_cvd() -> Result<PathBuf, String> {
+    let exe_path = match env::current_exe() {
+        Ok(path) => path,
+        Err(error) => return Err(error.to_string()),
     };
 
-    for entry in entries {
-        let entry = match entry {
-            Ok(entry) => entry,
-            Err(_) => continue,
-        };
-        let file_type = match entry.file_type() {
-            Ok(file_type) => file_type,
-            Err(_) => continue,
-        };
-        let path = entry.path();
+    let exe_dir = match exe_path.parent() {
+        Some(dir) => dir,
+        None => return Err(String::from("Cannot find executable directory")),
+    };
 
-        if file_type.is_file() {
-            files.push(path);
-        } else if file_type.is_dir() {
-            collect_files(&path, files);
-        }
-    }
+    let cvd_path = exe_dir.join("signatures.cvd");
+    Ok(cvd_path)
 }
 
-fn find_files(target: &str) -> Vec<PathBuf> {
-    let mut files: Vec<PathBuf> = Vec::new();
-    let path = Path::new(target);
+fn load_signatures() -> Result<Vec<Signature>, String> {
+    let path = find_cvd()?;
+    let mut signatures = Vec::new();
+    let mut file = match File::open(path) {
+        Ok(file) => file,
+        Err(error) => return Err(error.to_string()),
+    };
+    let number_of_signatures = read_u32(&mut file)?;
 
-    if path.is_file() {
-        files.push(path.to_path_buf());
-    } else if path.is_dir() {
-        collect_files(path, &mut files);
+    for _ in 0..number_of_signatures {
+        let mut signature = Signature {
+            name: String::new(),
+            sigs: Vec::new(),
+            ignore_case: false,
+        };
+        signature.name = read_string(&mut file)?;
+        signature.ignore_case = read_bool(&mut file)?;
+        let number_of_sigs = read_u32(&mut file)?;
+        for _ in 0..number_of_sigs {
+            let sig = read_string(&mut file)?;
+            signature.sigs.push(sig);
+        }
+        signatures.push(signature);
     }
-    files
+
+    Ok(signatures)
 }
 
 #[derive(Debug)]
@@ -149,7 +187,7 @@ fn contains_signature(data: &[u8], pattern: &[u8], ignore_case: bool) -> bool {
     false
 }
 
-fn scan(files: &[PathBuf], signatures: &[Signatures]) -> Vec<ScanResult> {
+fn scan(files: &[PathBuf], signatures: &[Signature]) -> Vec<ScanResult> {
     let mut results: Vec<ScanResult> = Vec::new();
     for path in files {
         let data = match fs::read(path) {
@@ -194,7 +232,14 @@ fn main() {
 
     println!("Args: target={} threads={}", args.target, args.threads);
 
-    let sigs = load_signatures();
+    //let sigs = load_signatures_hardcoded();
+    let sigs = match load_signatures() {
+        Ok(sigs) => sigs,
+        Err(error) => {
+            eprintln!("{}", error);
+            std::process::exit(1);
+        }
+    };
     println!("Sigs: {:?}", sigs);
 
     let files = find_files(&args.target);

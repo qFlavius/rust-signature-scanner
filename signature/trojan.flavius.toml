@@ -1,0 +1,4 @@
+[Sig]
+Name = "Trojan.Flavius"
+Sigs = ["flv", "ip@169.254.0.0", "test"]
+ignore_case = true

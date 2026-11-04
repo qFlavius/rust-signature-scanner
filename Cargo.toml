@@ -8,3 +8,6 @@ edition = "2024"
 [[bin]]
 name = "scan"
 path = "src/main.rs"
+
+[build-dependencies]
+toml = "1.2.0"
