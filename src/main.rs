@@ -69,7 +69,7 @@ fn parse_args() -> Result<Args, String> {
 struct Signatures {
     name: String,
     sigs: Vec<String>,
-    ignore_case: String,
+    ignore_case: bool,
 }
 
 fn load_signatures() -> Vec<Signatures> {
@@ -80,7 +80,7 @@ fn load_signatures() -> Vec<Signatures> {
             String::from("ip@127.0.0.1"),
             String::from("test"),
         ],
-        ignore_case: String::from("test"),
+        ignore_case: true,
     }];
     signatures
 }
@@ -122,6 +122,66 @@ fn find_files(target: &str) -> Vec<PathBuf> {
     files
 }
 
+#[derive(Debug)]
+struct ScanResult {
+    path: PathBuf,
+    signature: String,
+}
+
+fn contains_signature(data: &[u8], pattern: &[u8], ignore_case: bool) -> bool {
+    if pattern.len() > data.len() {
+        return false;
+    }
+    let end = data.len() - pattern.len();
+
+    for i in 0..=end {
+        let current = &data[i..i + pattern.len()];
+        if ignore_case {
+            if current.eq_ignore_ascii_case(pattern) {
+                return true;
+            }
+        } else {
+            if current == pattern {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn scan(files: &[PathBuf], signatures: &[Signatures]) -> Vec<ScanResult> {
+    let mut results: Vec<ScanResult> = Vec::new();
+    for path in files {
+        let data = match fs::read(path) {
+            Ok(data) => data,
+            Err(error) => {
+                eprintln!("Cannot read {}: {}", path.display(), error);
+                continue;
+            }
+        };
+
+        for signature in signatures {
+            let mut found_all = true;
+
+            for sig in &signature.sigs {
+                let pattern = sig.as_bytes();
+
+                if !contains_signature(&data, pattern, signature.ignore_case) {
+                    found_all = false;
+                    break;
+                }
+            }
+            if found_all {
+                results.push(ScanResult {
+                    path: path.clone(),
+                    signature: signature.name.clone(),
+                });
+            }
+        }
+    }
+    results
+}
+
 fn main() {
     let args = match parse_args() {
         Ok(args) => args,
@@ -142,8 +202,20 @@ fn main() {
     println!("Found {} files", files.len());
 
     if DEBUG_ME {
-        for file in files {
+        for file in &files {
             println!("  - {}", file.display());
         }
+    }
+
+    let results = scan(&files, &sigs);
+
+    println!("Found {} detections", results.len());
+
+    for result in &results {
+        println!(
+            "Detected: {} in {}",
+            result.signature,
+            result.path.display()
+        );
     }
 }
