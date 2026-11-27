@@ -117,21 +117,18 @@ fn build_cvd(input_path: &Path, output_path: &Path) -> Result<(), String> {
         None => return Err(String::from("Invalid directory path")),
     };
 
-    let files = find_files(input);
-
-    for i in &files {
-        println!("{}", i.display());
-    }
+    let mut files = find_files(input)?;
+    files.sort();
 
     let mut signatures: Vec<Signature> = Vec::new();
 
     for path in &files {
         let extension: &OsStr = path.extension().unwrap_or(OsStr::new(""));
-        println!("Step 1: {}", extension.to_str().unwrap_or(""));
+
         if extension.to_str().unwrap_or("") != "toml" {
             continue;
         }
-        println!("Step 2: {}", extension.to_str().unwrap_or(""));
+
         let signature = match parse_signature(path) {
             Ok(signature) => signature,
             Err(error) => {
@@ -190,6 +187,8 @@ fn build_cvd(input_path: &Path, output_path: &Path) -> Result<(), String> {
 }
 
 fn main() -> Result<(), String> {
+    println!("cargo::rerun-if-changed=signature");
+
     let input_path = Path::new("signature");
 
     let out_dir = match env::var("OUT_DIR") {
@@ -201,6 +200,7 @@ fn main() -> Result<(), String> {
     output_path.pop();
     output_path.pop();
     output_path.pop();
+
     let output_path = output_path.join("signatures.cvd");
 
     build_cvd(input_path, &output_path)?;
