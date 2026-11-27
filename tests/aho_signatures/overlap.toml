@@ -1,0 +1,4 @@
+[Sig]
+Name = "Test.Overlap"
+Sigs = ["abcd", "bcd"]
+ignore_case = false

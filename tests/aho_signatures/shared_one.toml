@@ -1,0 +1,4 @@
+[Sig]
+Name = "Test.SharedOne"
+Sigs = ["COMMON-KEY", "FIRST-ONLY"]
+ignore_case = false

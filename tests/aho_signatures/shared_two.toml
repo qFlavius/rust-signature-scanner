@@ -1,0 +1,4 @@
+[Sig]
+Name = "Test.SharedTwo"
+Sigs = ["COMMON-KEY", "SECOND-ONLY"]
+ignore_case = false

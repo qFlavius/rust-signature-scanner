@@ -1,0 +1,4 @@
+[Sig]
+Name = "Test.CaseSensitive"
+Sigs = ["CASE-CHECK", "abc"]
+ignore_case = false
