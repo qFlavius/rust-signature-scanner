@@ -352,5 +352,3 @@ The latest tested implementation passed all nine integration tests in both Debug
 - [Rayon crate documentation](https://docs.rs/rayon/)
 - [Wax crate documentation](https://docs.rs/wax/)
 - [TOML crate documentation](https://docs.rs/toml/)
-
-# Rust signature scanner
